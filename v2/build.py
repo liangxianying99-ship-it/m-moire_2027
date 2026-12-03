@@ -1,32 +1,47 @@
 from pathlib import Path
-import json,base64,zipfile
-p=Path(__file__).parent;root=p.parent
-seed=json.loads((p/'seed.json').read_text());assert len(seed)==278
-(p/'seed.js').write_text('const INITIAL_TERMS='+json.dumps(seed,ensure_ascii=False).replace('<','\\u003c')+';')
-html=(p/'index.html').read_text()
-html=html.replace('<link rel="stylesheet" href="style.css">','<style>'+(p/'style.css').read_text()+'</style>')
-svg='data:image/svg+xml;base64,'+base64.b64encode((p/'shin.svg').read_bytes()).decode()
-for name in ['seed.js','strategies.js','app.js','xlsx.js','vendor/jszip.min.js','importer.js','learning.js']:
- js=(p/name).read_text().replace('src="shin.svg"','src="'+svg+'"')
- html=html.replace('<script src="'+name+'"></script>','<script>'+js+'</script>')
-out=root/'downloads';out.mkdir(exist_ok=True)
-html=html.replace('</body>','<script type="text/plain" id="third-party-licenses">'+(p/'vendor/JSZIP-LICENSE.md').read_text()+'</script></body>')
-f=out/'Research-Studio-v2.html';f.write_text(html);f.chmod(0o644)
-readme='''小新研究室 V2 · 章节翻译工作台
+import argparse
+import base64
+import json
+import zipfile
 
-1. 解压后，用 Chrome 普通窗口打开 Research-Studio-v2.html，无需 Python、云端部署或注册。
-2. 章节工作台：选择第 1—24 章，分别保存中文原文、DeepSeek、GPT-6、人工译本，右侧保存完整指令及学习／翻译阶段记录。
-3. 278 项对照表：点“批量导入／识别”，默认导入章节原文及三方 TXT／DOCX；自动找中文词条，生成整章对齐指令，复制到独立 AI 会话，再整表粘贴返回内容，经原句存在性校验后批量导入。并非自动联网调用模型；语义对应仍需核对。也可导入现成 XLSX／CSV／TSV。默认只填空白，保留重复词条和导入前版本。
-4. 学习页：六节通用机器翻译原理、实验设计说明及论文来源，支持自己的笔记和学习勾选。
-5. 正文自动保存；“保存本章版本”留存快照。指令和词条的编辑会保留旧版。
-6. 数据保存在当前浏览器的 IndexedDB 中。每天导出全部 JSON 备份到电脑；切换路径／浏览器或清理数据前务必备份。
-7. 旧版应用与其数据保持独立，不自动混入本版。旧版备份不可直接导入新版；请保留旧文件。
-8. 五类 Excel 导出为 .xlsx 工作簿，Excel 可打开，严格保留原表 15 列，另附章节关联、Aixélá 策略标注及对齐核对工作表。JSON 备份才包含所有正文、指令和笔记。
-9. GPT-6、Deepseek V3.2 为用户表格中的研究列标签，不表示应用已核实对应产品的型号或模式。按使用界面记录实际完整模型名称。
+source = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser()
+parser.add_argument('--output', type=Path, default=source.parent / 'downloads')
+output = parser.parse_args().output
+output.mkdir(parents=True, exist_ok=True)
 
-本应用仅记录真实实验，不发送提示词、不调用模型、不自动生成译文。
+seed = json.loads((source / 'seed.json').read_text(encoding='utf-8'))
+assert len(seed) == 278
+seed_js = 'const INITIAL_TERMS=' + json.dumps(seed, ensure_ascii=False).replace('<', '\\u003c') + ';'
+html = (source / 'index.html').read_text(encoding='utf-8')
+css = (source / 'style.css').read_text(encoding='utf-8')
+html = html.replace('<link rel="stylesheet" href="style.css">', '<style>' + css + '</style>')
+svg = 'data:image/svg+xml;base64,' + base64.b64encode((source / 'shin.svg').read_bytes()).decode()
+for name in ['seed.js', 'strategies.js', 'app.js', 'analysis.js', 'xlsx.js',
+             'vendor/jszip.min.js', 'importer.js', 'learning.js']:
+    js = seed_js if name == 'seed.js' else (source / name).read_text(encoding='utf-8')
+    js = js.replace('src="shin.svg"', 'src="' + svg + '"')
+    html = html.replace(f'<script src="{name}"></script>', '<script>' + js + '</script>')
+
+license_file = source / 'vendor/JSZIP-LICENSE.md'
+html = html.replace('</body>', '<script type="text/plain" id="third-party-licenses">' +
+                    license_file.read_text(encoding='utf-8') + '</script></body>')
+name = 'Research-Studio-GPT-Cheng'
+readme = '''小新研究室 · GPT 与程译双译本工作台
+
+1. 解压后，用 Chrome 普通窗口打开 Research-Studio-GPT-Cheng.html。可断网运行，无需安装。
+2. 已在 V2 填写过数据时，请先在 V2 点“导出全部备份”。随后在新版点“导入备份”，选该 JSON 文件。导入会替换新版当前工作区。请先备份现有工作区，并保留旧文件和备份。
+3. 新版沿用 278 项、五类词条、原序号、重复词条和 Aixélá 标注。历史 DeepSeek 章节、词条、指令和标注随全量 JSON 备份保留。
+4. 章节页可保存中文原文、GPT 译文和程译。记录实际 GPT 模型、模式、指令、输入和首次输出；用“保存本章版本”留存快照。
+5. 批量导入支持章节 TXT／DOCX、XLSX／CSV／TSV，以及外部 AI 会话返回的对齐 TSV。旧三译本表格可导入 GPT 和程译字段。需人工复核语义对应；工具不联网生成译文。
+6. 词条编辑保留组合策略、主策略、标注依据和效果分析，并提供双译本文化重构比较字段。
+7. “GPT 翻译倾向”显示总体与五类的策略频数、占比和双边配对差异。统计单位为每译本每词条一项，按有效主策略计数；纳入已标注、有依据且非待复核的记录。内置词表无译文和标注，导入并标注后才有统计结论。
+8. 双译本 Excel 含五类表、章节关联、Aixélá 策略标注、对齐核对、文化重构比较、策略分布和配对差异。完整迁移和长期存档请使用 JSON 备份。
 '''
-(out/'V2-README.txt').write_text(readme)
-with zipfile.ZipFile(out/'Research-Studio-v2.zip','w',zipfile.ZIP_DEFLATED) as z:
- z.write(f,'Research-Studio-v2/Research-Studio-v2.html');z.writestr('Research-Studio-v2/README.txt',readme);z.write(p/'vendor/JSZIP-LICENSE.md','Research-Studio-v2/JSZIP-LICENSE.txt')
-print('Built',f.name,len(html.encode()),'bytes; 278 terms; 24 chapters')
+page = output / f'{name}.html'
+page.write_text(html, encoding='utf-8')
+with zipfile.ZipFile(output / f'{name}.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+    archive.write(page, f'{name}/{page.name}')
+    archive.writestr(f'{name}/README.txt', readme)
+    archive.write(license_file, f'{name}/JSZIP-LICENSE.txt')
+print('Built', page, 'with 278 terms and 24 chapters')
